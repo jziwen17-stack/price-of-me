@@ -523,7 +523,7 @@ function updateSky(){
   $('motion').setAttribute('aria-label',label)
 }
 $('motion').addEventListener('click',()=>{
-  syncAudio(true)
+  syncAudio()
   motionPref=$('skyline').classList.contains('live')?'off':'on'
   try { localStorage.setItem(motionKey,motionPref) } catch(e){}
   updateSky()
@@ -562,23 +562,33 @@ function playNightLoop(){
     },()=>{musicStarted=false})
   }catch(e){musicStarted=false}
 }
-function syncAudio(gesture=false){
+function syncAudio(){
   try{
     if(!s.sound||document.hidden){
       if(ctx)ctx.suspend().catch(()=>{})
       return
     }
-    if(!ctx&&!gesture)return
     ctx=ctx||new (window.AudioContext||window.webkitAudioContext)()
-    ctx.resume().catch(()=>{})
+    if(ctx.state!=='running')ctx.resume().catch(()=>{})
     playNightLoop()
   }catch(e){}
 }
-document.addEventListener('visibilitychange',()=>syncAudio())
+// Autoplay may leave resume() pending. Retry directly in a real gesture,
+// including taps on the skyline or empty space, without spawning another track.
+function unlockMusic(event){
+  if(!event.isTrusted||!s.sound||document.hidden)return
+  if(ctx&&ctx.state==='running'&&musicStarted)return
+  if(event.target.closest?.('[data-do="sound"]'))return
+  syncAudio()
+}
+for(const event of ['pointerdown','touchstart','touchend','click','keydown']){
+  document.addEventListener(event,unlockMusic,{capture:true,passive:true})
+}
+document.addEventListener('visibilitychange',syncAudio)
 window.addEventListener('pagehide',()=>{if(ctx)ctx.suspend().catch(()=>{})})
-window.addEventListener('pageshow',()=>syncAudio())
+window.addEventListener('pageshow',event=>{if(event.persisted)syncAudio()})
 function tone(action){
-  syncAudio(true)
+  syncAudio()
   if(!s.sound||document.hidden||!ctx)return
   try{
     const ns=s.end?[262,330,392,523]:action==='sell'?[523,659,784,1047]:action==='job'?[494,659]:
@@ -676,6 +686,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Escape')act('clear')
 })
 render()
+syncAudio()
 </script>
 </body>
 </html>
